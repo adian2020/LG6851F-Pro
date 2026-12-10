@@ -1,0 +1,48 @@
+name: LG6851F-Pro Stock SSH Patch
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install inspection tools
+        run: sudo apt-get update && sudo apt-get install -y p7zip-full squashfs-tools
+      - name: Inspect stock images without patching
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/stock" report
+          mapfile -d '' archives < <(find ssh -type f -iname '*.7z.001' -print0)
+          test "${#archives[@]}" -gt 0
+          for i in "${!archives[@]}"; do
+            7z t "${archives[$i]}"
+            7z x "${archives[$i]}" -o"$RUNNER_TEMP/stock/$i"
+          done
+          count=0
+          while IFS= read -r -d '' img; do
+            if [[ "$(head -c 4 "$img")" != hsqs ]]; then continue; fi
+            count=$((count+1))
+            tree="$RUNNER_TEMP/tree-$count"
+            {
+              basename "$img"
+              stat -c '%s bytes' "$img"
+              sha256sum "$img"
+              unsquashfs -s "$img"
+              sudo unsquashfs -no-progress -d "$tree" "$img"
+              sudo stat -c '%a %u:%g %F %n' "$tree/etc/init.d/rcS"
+              sudo cat "$tree/etc/init.d/rcS"
+              sudo find "$tree" -iname '*dropbear*' -o -iname '*sshd*' -o -iname '*ssh-keygen*'
+              sudo find "$tree/etc/init.d" -maxdepth 1 -printf '%m %u:%g %f\n'
+              sudo find "$tree" -type f -perm /6000 -printf '%m %u:%g %P\n'
+            } > "report/image-$count.txt" 2>&1
+          done < <(find "$RUNNER_TEMP/stock" -type f -print0)
+          test "$count" -gt 0
+      - name: Upload inspection reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stock-rootfs-inspection
+          path: report/
