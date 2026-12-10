@@ -53,6 +53,12 @@ jobs:
               echo "=== Data mount references ==="
               sudo grep -nE 'fhdata_init|mount.* /data' "$tree/etc/init.d/rcS" || true
               sudo find "$tree" -name fhdata_init.sh -printf '%m %u:%g %P\n'
+              echo "=== Additional read-only metadata ==="
+              sudo find "$tree" -xdev \( -iname '*firewall*' -o -iname '*network*' -o -iname '*fhdata*' -o -iname '*reset*' -o -iname '*dropbear*' \) -printf '%m %u:%g %P\n'
+              echo "=== SquashFS superblock bytes ==="
+              od -Ax -tx1 -N 96 "$img"
+              echo "=== SquashFS tool version ==="
+              unsquashfs -version || true
               echo "=== SSH executable metadata ==="
               sudo find "$tree" -type f \( -name dropbear -o -name dropbearkey -o -name sshd \) -exec file {} \;
               sudo find "$tree" -type f -perm /6000 -printf '%m %u:%g %P\n'
