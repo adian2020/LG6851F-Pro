@@ -15,8 +15,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/stock" report
-          mapfile -d '' archives < <(find ssh -type f -iname '*.7z.001' -print0)
-          test "${#archives[@]}" -gt 0
+          exec > >(tee report/diagnostic.txt) 2>&1
+          echo "=== Input files ==="
+          find ssh -type f -printf '%s %p\n'
+          mapfile -d '' archives < <(find ssh -type f \( -iname '*.001' -o -iname '*.7z' -o -iname '*.zip' \) -print0)
+          if [ "${#archives[@]}" -eq 0 ]; then
+            echo "::error::No supported archive found under ssh/"
+            exit 1
+          fi
+          printf 'Archive: %s\n' "${archives[@]}"
           for i in "${!archives[@]}"; do
             7z t "${archives[$i]}"
             7z x "${archives[$i]}" -o"$RUNNER_TEMP/stock/$i"
@@ -39,7 +46,11 @@ jobs:
               sudo find "$tree" -type f -perm /6000 -printf '%m %u:%g %P\n'
             } > "report/image-$count.txt" 2>&1
           done < <(find "$RUNNER_TEMP/stock" -type f -print0)
-          test "$count" -gt 0
+          if [ "$count" -eq 0 ]; then
+            echo "::error::No direct SquashFS image found after extraction"
+            find "$RUNNER_TEMP/stock" -type f -printf '%s %p\n'
+            exit 1
+          fi
       - name: Upload inspection reports
         if: always()
         uses: actions/upload-artifact@v4
