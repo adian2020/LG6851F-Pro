@@ -43,6 +43,18 @@ jobs:
               sudo cat "$tree/etc/init.d/rcS"
               sudo find "$tree" -iname '*dropbear*' -o -iname '*sshd*' -o -iname '*ssh-keygen*'
               sudo find "$tree/etc/init.d" -maxdepth 1 -printf '%m %u:%g %f\n'
+              echo "=== SSH and network configuration metadata ==="
+              for p in etc/init.d/dropbear etc/config/dropbear etc/config_bak/dropbear etc/config/network etc/config/firewall; do
+                if sudo test -f "$tree/$p"; then
+                  sudo stat -c '%a %u:%g %F %n' "$tree/$p"
+                  sudo grep -E '^[[:space:]]*(config (dropbear|interface|zone)|option (Interface|PasswordAuth|RootPasswordAuth|Port|name|input|output|forward|device|proto|enable)[[:space:]])' "$tree/$p" || true
+                fi
+              done
+              echo "=== Data mount references ==="
+              sudo grep -nE 'fhdata_init|mount.* /data' "$tree/etc/init.d/rcS" || true
+              sudo find "$tree" -name fhdata_init.sh -printf '%m %u:%g %P\n'
+              echo "=== SSH executable metadata ==="
+              sudo find "$tree" -type f \( -name dropbear -o -name dropbearkey -o -name sshd \) -exec file {} \;
               sudo find "$tree" -type f -perm /6000 -printf '%m %u:%g %P\n'
             } > "report/image-$count.txt" 2>&1
           done < <(find "$RUNNER_TEMP/stock" -type f -print0)
